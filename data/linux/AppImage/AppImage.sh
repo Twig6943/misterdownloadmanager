@@ -9,9 +9,11 @@ export ARCH VERSION
 SHARUN="https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/refs/heads/main/useful-tools/quick-sharun.sh"
 
 export OUTPATH=./dist
+export OUTNAME="MisterDownloadManager-${VERSION}-${ARCH}.AppImage"
+
 export ADD_HOOKS="self-updater.bg.hook"
 #export UPINFO="gh-releases-zsync|${GITHUB_REPOSITORY%/*}|${GITHUB_REPOSITORY#*/}|latest|*$ARCH.AppImage.zsync"
-export ICON=/usr/share/icons/hicolor/512x512/apps/misterdownloadmanager.png
+export ICON=/usr/share/icons/hicolor/scalable/apps/misterdownloadmanager.svg
 export DESKTOP=/usr/share/applications/io.github.anefzaoui.misterdownloadmanager.desktop
 
 # Remove leftovers
