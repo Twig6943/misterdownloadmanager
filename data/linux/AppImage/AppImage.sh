@@ -22,11 +22,15 @@ wget --retry-connrefused --tries=30 "$SHARUN" -O ./quick-sharun
 chmod +x ./quick-sharun
 
 # Deploy dependencies
+# MDM has no /usr/share datadir of its own; quick-sharun's string-scan
+# datadir auto-detection can match unrelated system dirs (e.g. /usr/share/ufw,
+# whose files are root-readable-only on some systems) and abort the build.
+export DEPLOY_DATADIR=0
 ./quick-sharun \
 	/usr/bin/misterdownloadmanager \
-	/usr/bin/misterdownloadmanager-cli \
-	/usr/bin/misterdownloadmanager-mcp \
-	/usr/bin/misterdownloadmanager-nmhost
+    /usr/bin/misterdownloadmanager-cli \
+    /usr/bin/misterdownloadmanager-mcp \
+    /usr/bin/misterdownloadmanager-nmhost
 
 # Turn AppDir into AppImage
 ./quick-sharun --make-appimage
