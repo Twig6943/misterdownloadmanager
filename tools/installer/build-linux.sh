@@ -171,6 +171,7 @@ cp -a "$system/." %{buildroot}/
 /usr/bin/misterdownloadmanager-mcp
 /usr/share/applications/misterdownloadmanager.desktop
 /usr/share/icons/hicolor/256x256/apps/misterdownloadmanager.png
+/usr/share/icons/hicolor/scalable/apps/misterdownloadmanager.svg
 /usr/share/icons/hicolor/scalable/apps/misterdownloadmanager-symbolic.svg
 /usr/share/misterdownloadmanager
 /usr/share/doc/misterdownloadmanager
