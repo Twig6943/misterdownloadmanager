@@ -3,16 +3,13 @@
 set -eu
 
 # Usage: build-appimage.sh <tree> <version> <x86_64|arm64>
-# <tree> is the folder from build-linux.sh's tar.gz, with the programs in it.
-# Run it on Arch, from an empty folder: quick-sharun bundles this machine's runtime,
-# and it writes ./AppDir and ./dist into the folder it runs in.
+# <tree> is the folder from build-linux.sh's tar.gz. Run it on Arch, in an empty folder.
 TREE=$1
 VERSION=$2
 FILE_ARCH=$3
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 
-# Pinned to https://github.com/pkgforge-dev/Anylinux-AppImages/commit/fe3fd90c8199206bec3e83ab154928835cb56930
-# Update both the commit in the URLs and the checksums when bumping.
+# Pinned: bump the commit and both checksums together.
 ANYLINUX_TOOLS_COMMIT=fe3fd90c8199206bec3e83ab154928835cb56930
 SHARUN="https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/$ANYLINUX_TOOLS_COMMIT/useful-tools/quick-sharun.sh"
 SHARUN_SHA256="8018db1f62c661c54be2aedef58af0573190ad6c96595ab1d48a57b49537fc87"

@@ -883,10 +883,6 @@ jobs:
 
   linux-appimage:
     name: linux-appimage-${{ matrix.arch }}
-    # quick-sharun bundles the runtime of the machine it runs on. Build on Arch, as the
-    # pkgforge AppImage recipes do, so glibc and Mesa agree; the Ubuntu 22.04 job above keeps
-    # the programs and .deb/.rpm/tar.gz working on older distros. The binaries come from its
-    # tar.gz, so both kinds of download contain the same programs.
     needs: linux
     timeout-minutes: 60
     strategy:
@@ -931,7 +927,6 @@ jobs:
           version=${tarfile##*/}
           version=${version#MisterDownloadManager-}
           version=${version%-linux-${{ matrix.file_arch }}.tar.gz}
-          # The script writes AppDir and dist into the folder it runs in.
           mkdir -p appimage
           tar -xzf "$tarfile" -C appimage
           cd appimage

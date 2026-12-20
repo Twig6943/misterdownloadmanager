@@ -10,8 +10,7 @@
 # Needs: cargo, pwsh (the extension), python3 with Pillow (the icon), dpkg-deb, rpmbuild and network
 # access (symbols.py fetches dump_syms).
 # Build the programs and packages on the oldest Ubuntu you want to support: the programs need its
-# glibc or newer. The AppImage is built separately, in an Arch container (release.yml), so it
-# bundles a current glibc and Mesa; see tools/installer/build-appimage.sh.
+# glibc or newer. The AppImage is built separately, in an Arch container
 #   tools/installer/build-linux.sh [--no-build]
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -78,7 +77,6 @@ EOF
 # tray looks for icons (hicolor, any size). The AppImage carries the same file in its tree.
 install -D -m 644 "$root/crates/app/assets/icons/app/mdm-symbolic.svg" \
   "$tree/usr/share/icons/hicolor/scalable/apps/misterdownloadmanager-symbolic.svg"
-# The full-colour scalable icon the AppImage carries as its .DirIcon (#2742).
 install -D -m 644 "$root/data/linux/misterdownloadmanager.svg" \
   "$tree/usr/share/icons/hicolor/scalable/apps/misterdownloadmanager.svg"
 # StartupWMClass: the class every window of MDM carries (lib.rs APP_ID), so a window pinned to
