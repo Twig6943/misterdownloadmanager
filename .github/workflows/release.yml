@@ -902,7 +902,8 @@ jobs:
             runner: ubuntu-24.04-arm
             artifact: linux-appimage-arm64
     runs-on: ${{ matrix.runner }}
-    container: ghcr.io/pkgforge-dev/archlinux:latest
+    container:
+      image: archlinux:latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -913,9 +914,11 @@ jobs:
           name: ${{ matrix.arch == 'x64' && 'linux' || format('linux-{0}', matrix.arch) }}
           path: target/dist
 
-      # Installs quick-sharun's packaging dependencies in the Arch container, as in the
-      # pkgforge recipes this packaging follows.
-      - uses: pkgforge-dev/anylinux-setup-action@f5b60254d641dcb369ced55a0cd2761e29ec732f # v7
+      - name: Arch packaging dependencies
+        run: |
+          set -e
+          pacman -Syu --noconfirm archlinux-keyring
+          pacman -Syu --needed --noconfirm base-devel patchelf wget zsync
 
       - name: AppImage
         shell: bash

@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Builds MDM's AppImage with quick-sharun. Run this on Arch Linux (or the container release.yml
-# uses): quick-sharun bundles the runtime of the machine it runs on, and an old distro's glibc
-# cannot load current host Mesa drivers through cross-libc-dlopen. The programs/packages are
-# still built on the oldest supported Ubuntu; this script only wraps those binaries.
 #   build-appimage.sh <tree> <dist> <version> <x86_64|arm64>
 # <tree> is either build-linux.sh's tree (with usr/bin) or the folder from its tar.gz.
 set -euo pipefail
@@ -56,14 +52,19 @@ MimeType=x-scheme-handler/magnet;application/x-bittorrent;
 Keywords=mdm;idm;download manager;
 EOF
 
-# quick-sharun at a fixed commit, checked by sha256 before it runs.
-quick_sharun_commit="fe3fd90c8199206bec3e83ab154928835cb56930"
+anylinux_commit="fe3fd90c8199206bec3e83ab154928835cb56930"
 quick_sharun_sha256="8018db1f62c661c54be2aedef58af0573190ad6c96595ab1d48a57b49537fc87"
 quick_sharun="$stage/quick-sharun"
-wget -q -O "$quick_sharun" \
-  "https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/$quick_sharun_commit/useful-tools/quick-sharun.sh"
+wget --retry-connrefused --tries=30 -O "$quick_sharun" \
+  "https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/$anylinux_commit/useful-tools/quick-sharun.sh"
 echo "$quick_sharun_sha256  $quick_sharun" | sha256sum -c -
 chmod +x "$quick_sharun"
+
+get_debloated_pkgs="$stage/get-debloated-pkgs"
+wget --retry-connrefused --tries=30 -O "$get_debloated_pkgs" \
+  "https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/$anylinux_commit/useful-tools/get-debloated-pkgs.sh"
+chmod +x "$get_debloated_pkgs"
+"$get_debloated_pkgs" --add-common --prefer-nano
 
 # Update information (#24): AppImageLauncher, Gear Lever and AppImageUpdate read it from the
 # AppImage, find the latest release's .zsync and download only the parts that changed. MDM's own
