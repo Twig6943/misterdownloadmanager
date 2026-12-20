@@ -866,7 +866,7 @@ jobs:
           sudo ln -sf /opt/microsoft/powershell/7/pwsh /usr/local/bin/pwsh
           pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
 
-      - name: AppImage, tar.gz, .deb, .rpm
+      - name: tar.gz, .deb, .rpm
         env:
           GH_TOKEN: ${{ github.token }} # downloads the build's helpers signed in (fetch_release.py)
         run: bash tools/installer/build-linux.sh
@@ -880,6 +880,64 @@ jobs:
         with:
           name: ${{ matrix.arch == 'x64' && 'linux' || format('linux-{0}', matrix.arch) }}
           path: target/dist/*
+
+  linux-appimage:
+    name: linux-appimage-${{ matrix.arch }}
+    # quick-sharun bundles the runtime of the machine it runs on. Build on Arch, as the
+    # pkgforge AppImage recipes do, so glibc and Mesa agree; the Ubuntu 22.04 job above keeps
+    # the programs and .deb/.rpm/tar.gz working on older distros. The binaries come from its
+    # tar.gz, so both kinds of download contain the same programs.
+    needs: linux
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            file_arch: x86_64
+            runner: ubuntu-latest
+            artifact: linux-appimage
+          - arch: arm64
+            file_arch: arm64
+            runner: ubuntu-24.04-arm
+            artifact: linux-appimage-arm64
+    runs-on: ${{ matrix.runner }}
+    container: ghcr.io/pkgforge-dev/archlinux:latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.arch == 'x64' && 'linux' || format('linux-{0}', matrix.arch) }}
+          path: target/dist
+
+      # Installs quick-sharun's packaging dependencies in the Arch container, as in the
+      # pkgforge recipes this packaging follows.
+      - uses: pkgforge-dev/anylinux-setup-action@f5b60254d641dcb369ced55a0cd2761e29ec732f # v7
+
+      - name: AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          tarfile=$(find target/dist -maxdepth 1 -name "MisterDownloadManager-*-linux-${{ matrix.file_arch }}.tar.gz" | head -1)
+          [ -n "$tarfile" ] || { echo "no ${{ matrix.file_arch }} tar.gz to build an AppImage from" >&2; exit 1; }
+          version=${tarfile##*/}
+          version=${version#MisterDownloadManager-}
+          version=${version%-linux-${{ matrix.file_arch }}.tar.gz}
+          mkdir -p stage
+          tar -xzf "$tarfile" -C stage
+          tree=$(find stage -mindepth 1 -maxdepth 1 -type d | head -1)
+          bash tools/installer/build-appimage.sh "$tree" target/dist "$version" "${{ matrix.file_arch }}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            target/dist/MisterDownloadManager-*.AppImage
+            target/dist/MisterDownloadManager-*.AppImage.zsync
+          if-no-files-found: error
 
   macos:
     needs: geo
@@ -934,7 +992,7 @@ jobs:
     # Windows 7's build (windows7) as another processor's: publish waits for it to finish (or time
     # out, 90 minutes), and its failure doesn't stop the release (always() above): its files are in
     # the release when it built.
-    needs: [signing, windows, windows7, sign-windows-installers, extension, linux, macos]
+    needs: [signing, windows, windows7, sign-windows-installers, extension, linux, linux-appimage, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
