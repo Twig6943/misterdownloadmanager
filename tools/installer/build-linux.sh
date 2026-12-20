@@ -206,6 +206,9 @@ chmod +x "$quick_sharun"
 update="gh-releases-zsync|anefzaoui|misterdownloadmanager|latest|MisterDownloadManager-*-linux-$arch*.AppImage.zsync"
 # MDM has no /usr/share datadir of its own; quick-sharun's string-scan datadir
 # auto-detection can match unrelated system dirs and abort the build.
+# Don't bundle glibc/libstdc++/libgcc_s: the binary is built against a glibc old enough for
+# the target distros, and bundling them makes the AppImage load older copies than the host's
+# Mesa/GL drivers were built against, which segfaults on startup on current distros.
 appimage_env=(
   APPDIR="$appdir"
   OUTPATH="$dist"
@@ -217,6 +220,7 @@ appimage_env=(
   ICON="$appdir/usr/share/icons/hicolor/scalable/apps/misterdownloadmanager.svg"
   DESKTOP="$appdir/usr/share/applications/misterdownloadmanager.desktop"
   DEPLOY_DATADIR=0
+  DEPLOY_GLIBC=0
 )
 (
   cd "$stage"
