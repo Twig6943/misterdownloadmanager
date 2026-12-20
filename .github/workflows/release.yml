@@ -883,6 +883,7 @@ jobs:
 
   linux-appimage:
     name: linux-appimage-${{ matrix.arch }}
+    # Arch: quick-sharun bundles this machine's runtime, so glibc and Mesa are current.
     needs: linux
     timeout-minutes: 60
     strategy:
@@ -899,7 +900,7 @@ jobs:
             artifact: linux-appimage-arm64
     runs-on: ${{ matrix.runner }}
     container:
-      image: archlinux:latest
+      image: ghcr.io/pkgforge-dev/archlinux:latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -913,7 +914,6 @@ jobs:
       - name: Arch packaging dependencies
         run: |
           set -e
-          pacman -Syu --noconfirm archlinux-keyring
           pacman -Syu --needed --noconfirm base-devel patchelf wget zsync
 
       - name: AppImage
