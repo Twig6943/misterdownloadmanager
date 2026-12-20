@@ -1,102 +1,54 @@
-#!/usr/bin/env bash
-#   build-appimage.sh <tree> <dist> <version> <x86_64|arm64>
-# <tree> is either build-linux.sh's tree (with usr/bin) or the folder from its tar.gz.
-set -euo pipefail
+#!/bin/sh
 
-tree=$1
-dist=$2
-version=$3
-arch=$4
-root="$(cd "$(dirname "$0")/../.." && pwd)"
+set -eu
 
-case "$arch" in
-  x86_64) pkg_arch=x86_64 ;;
-  arm64)  pkg_arch=aarch64 ;;
-  *) echo "no AppImage is built for $arch" >&2; exit 1 ;;
-esac
-name="MisterDownloadManager-$version-linux-$arch"
-stage="$dist/stage-appimage"
-appdir="$stage/AppDir"
-rm -rf "$stage"
-mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" \
-  "$appdir/usr/share/icons/hicolor/scalable/apps" \
-  "$appdir/usr/share/icons/hicolor/256x256/apps" \
-  "$appdir/usr/share/misterdownloadmanager" \
-  "$appdir/usr/share/doc/misterdownloadmanager"
+# Usage: build-appimage.sh <tree> <version> <x86_64|arm64>
+# <tree> is the folder from build-linux.sh's tar.gz, with the programs in it.
+# Run it on Arch, from an empty folder: quick-sharun bundles this machine's runtime,
+# and it writes ./AppDir and ./dist into the folder it runs in.
+TREE=$1
+VERSION=$2
+FILE_ARCH=$3
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 
-programs=(misterdownloadmanager misterdownloadmanager-nmhost misterdownloadmanager-cli misterdownloadmanager-mcp)
-if [ -x "$tree/usr/bin/misterdownloadmanager" ]; then
-  cp -a "$tree/usr/." "$appdir/usr/"
-else
-  for p in "${programs[@]}"; do cp "$tree/$p" "$appdir/usr/bin/$p"; done
-  cp -r "$tree/extension-chromium" "$appdir/usr/share/misterdownloadmanager/"
-  cp "$tree/mdm-firefox.xpi" "$appdir/usr/share/misterdownloadmanager/"
-  cp "$tree/LICENSE" "$tree/ATTRIBUTION.md" "$appdir/usr/share/doc/misterdownloadmanager/"
-fi
-# The one-colour tray icon (#2665) and the full-colour scalable icon (#2742), in both trees.
-install -D -m 644 "$root/crates/app/assets/icons/app/mdm-symbolic.svg" \
-  "$appdir/usr/share/icons/hicolor/scalable/apps/misterdownloadmanager-symbolic.svg"
-install -D -m 644 "$root/data/linux/misterdownloadmanager.svg" \
-  "$appdir/usr/share/icons/hicolor/scalable/apps/misterdownloadmanager.svg"
-cat > "$appdir/usr/share/applications/misterdownloadmanager.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Mister Download Manager
-Comment=Download manager
-Exec=misterdownloadmanager %U
-Icon=misterdownloadmanager
-Terminal=false
-Categories=Network;FileTransfer;
-StartupWMClass=misterdownloadmanager
-MimeType=x-scheme-handler/magnet;application/x-bittorrent;
-Keywords=mdm;idm;download manager;
-EOF
+# Pinned to https://github.com/pkgforge-dev/Anylinux-AppImages/commit/fe3fd90c8199206bec3e83ab154928835cb56930
+# Update both the commit in the URLs and the checksums when bumping.
+ANYLINUX_TOOLS_COMMIT=fe3fd90c8199206bec3e83ab154928835cb56930
+SHARUN="https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/$ANYLINUX_TOOLS_COMMIT/useful-tools/quick-sharun.sh"
+SHARUN_SHA256="8018db1f62c661c54be2aedef58af0573190ad6c96595ab1d48a57b49537fc87"
+DEBLOATED_PKGS="https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/$ANYLINUX_TOOLS_COMMIT/useful-tools/get-debloated-pkgs.sh"
+DEBLOATED_PKGS_SHA256="ed6040110f3c5793be0cb577dc60f2922c90a32ba7e108e37cc1aa0e49fed43b"
 
-anylinux_commit="fe3fd90c8199206bec3e83ab154928835cb56930"
-quick_sharun_sha256="8018db1f62c661c54be2aedef58af0573190ad6c96595ab1d48a57b49537fc87"
-quick_sharun="$stage/quick-sharun"
-wget --retry-connrefused --tries=30 -O "$quick_sharun" \
-  "https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/$anylinux_commit/useful-tools/quick-sharun.sh"
-echo "$quick_sharun_sha256  $quick_sharun" | sha256sum -c -
-chmod +x "$quick_sharun"
+export VERSION
+export OUTPATH=./dist
+export OUTNAME="MisterDownloadManager-$VERSION-linux-$FILE_ARCH.AppImage"
+export UPINFO="gh-releases-zsync|anefzaoui|misterdownloadmanager|latest|MisterDownloadManager-*-linux-$FILE_ARCH*.AppImage.zsync"
+export ICON="$ROOT/data/linux/misterdownloadmanager.svg"
+export DESKTOP="$ROOT/data/linux/io.github.anefzaoui.misterdownloadmanager.desktop"
 
-get_debloated_pkgs="$stage/get-debloated-pkgs"
-wget --retry-connrefused --tries=30 -O "$get_debloated_pkgs" \
-  "https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/$anylinux_commit/useful-tools/get-debloated-pkgs.sh"
-chmod +x "$get_debloated_pkgs"
-"$get_debloated_pkgs" --add-common --prefer-nano
+#Remove leftovers
+rm -rf AppDir dist
 
-# Update information (#24): AppImageLauncher, Gear Lever and AppImageUpdate read it from the
-# AppImage, find the latest release's .zsync and download only the parts that changed. MDM's own
-# Update now doesn't need it. The pattern also matches the names up to 0.2.4, with "-experimental".
-update="gh-releases-zsync|anefzaoui|misterdownloadmanager|latest|MisterDownloadManager-*-linux-$arch*.AppImage.zsync"
-# MDM has no /usr/share datadir of its own; quick-sharun's string-scan datadir
-# auto-detection can match unrelated system dirs and abort the build.
-appimage_env=(
-  APPDIR="$appdir"
-  OUTPATH="$dist"
-  OUTNAME="$name.AppImage"
-  VERSION="$version"
-  APPIMAGE_ARCH="$pkg_arch"
-  ARCH="$pkg_arch"
-  UPINFO="$update"
-  ICON="$appdir/usr/share/icons/hicolor/scalable/apps/misterdownloadmanager.svg"
-  DESKTOP="$appdir/usr/share/applications/misterdownloadmanager.desktop"
-  DEPLOY_DATADIR=0
-  # As in pkgforge's AppImages: host drivers from this Arch runtime, via cross-libc-dlopen.
-  USE_HOST_DRIVERS=1
-)
-rm -f "$dist/$name.AppImage" "$dist/$name.AppImage.zsync"
-(
-  cd "$stage"
-  env "${appimage_env[@]}" "$quick_sharun" \
-    "$appdir/usr/bin/misterdownloadmanager" \
-    "$appdir/usr/bin/misterdownloadmanager-cli" \
-    "$appdir/usr/bin/misterdownloadmanager-mcp" \
-    "$appdir/usr/bin/misterdownloadmanager-nmhost"
-  env "${appimage_env[@]}" "$quick_sharun" --make-appimage
-)
-[ -f "$dist/$name.AppImage" ] || { echo "no AppImage was produced" >&2; exit 1; }
-if [ ! -f "$dist/$name.AppImage.zsync" ] && command -v zsyncmake >/dev/null 2>&1; then
-  (cd "$dist" && zsyncmake -u "$name.AppImage" -o "$name.AppImage.zsync" "$name.AppImage")
-fi
+# ADD LIBRARIES
+wget --retry-connrefused --tries=30 "$SHARUN" -O ./quick-sharun
+wget --retry-connrefused --tries=30 "$DEBLOATED_PKGS" -O ./get-debloated-pkgs
+printf '%s  %s\n' "$SHARUN_SHA256" ./quick-sharun | sha256sum -c -
+printf '%s  %s\n' "$DEBLOATED_PKGS_SHA256" ./get-debloated-pkgs | sha256sum -c -
+chmod +x ./quick-sharun ./get-debloated-pkgs
+
+# Debloated pkgs
+./get-debloated-pkgs --add-common --prefer-nano
+
+# Deploy dependencies
+./quick-sharun \
+	"$TREE/misterdownloadmanager" \
+	"$TREE/misterdownloadmanager-cli" \
+	"$TREE/misterdownloadmanager-mcp" \
+	"$TREE/misterdownloadmanager-nmhost"
+
+# The browser add-on and the licences, beside the programs as in the tar.gz
+install -D -m 644 "$TREE/mdm-firefox.xpi" "$TREE/LICENSE" "$TREE/ATTRIBUTION.md" AppDir/bin/
+cp -r "$TREE/extension-chromium" AppDir/bin/
+
+# Turn AppDir into AppImage
+./quick-sharun --make-appimage

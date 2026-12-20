@@ -924,22 +924,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          script=$PWD/tools/installer/build-appimage.sh
           tarfile=$(find target/dist -maxdepth 1 -name "MisterDownloadManager-*-linux-${{ matrix.file_arch }}.tar.gz" | head -1)
           [ -n "$tarfile" ] || { echo "no ${{ matrix.file_arch }} tar.gz to build an AppImage from" >&2; exit 1; }
+          tarfile=$(readlink -f "$tarfile")
           version=${tarfile##*/}
           version=${version#MisterDownloadManager-}
           version=${version%-linux-${{ matrix.file_arch }}.tar.gz}
-          mkdir -p stage
-          tar -xzf "$tarfile" -C stage
-          tree=$(find stage -mindepth 1 -maxdepth 1 -type d | head -1)
-          bash tools/installer/build-appimage.sh "$tree" target/dist "$version" "${{ matrix.file_arch }}"
+          # The script writes AppDir and dist into the folder it runs in.
+          mkdir -p appimage
+          tar -xzf "$tarfile" -C appimage
+          cd appimage
+          tree=$(find . -mindepth 1 -maxdepth 1 -type d | head -1)
+          bash "$script" "$tree" "$version" "${{ matrix.file_arch }}"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}
           path: |
-            target/dist/MisterDownloadManager-*.AppImage
-            target/dist/MisterDownloadManager-*.AppImage.zsync
+            appimage/dist/MisterDownloadManager-*.AppImage
+            appimage/dist/MisterDownloadManager-*.AppImage.zsync
           if-no-files-found: error
 
   macos:
