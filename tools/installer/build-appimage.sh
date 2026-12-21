@@ -29,7 +29,7 @@ export DEPLOY_OPENGL=1
 export DEPLOY_VULKAN=1
 
 # Remove leftovers
-rm -rf AppDir dist
+rm -rf "$PWD/AppDir" "$PWD/dist"
 
 # ADD LIBRARIES
 wget --retry-connrefused --tries=30 "$SHARUN" -O ./quick-sharun
