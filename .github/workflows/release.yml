@@ -945,7 +945,6 @@ jobs:
           tar -xzf "$tarfile" -C appimage
           cd appimage
           tree=$(find . -mindepth 1 -maxdepth 1 -type d | head -1)
-          bash "$script" "$tree" "$version" "${{ matrix.file_arch }}"
           bash "$script" "$tree" "$version" "${{ matrix.file_arch }}" "$nmhost"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
