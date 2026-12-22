@@ -899,7 +899,7 @@ jobs:
             artifact: linux-appimage-arm64
     runs-on: ${{ matrix.runner }}
     container:
-      image: ghcr.io/pkgforge-dev/archlinux:latest
+      image: ghcr.io/pkgforge-dev/archlinux@sha256:8c1909633d5b6f615e99f63d77adfd80f796f555c622a74890a0f7e753a9bb74
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -913,13 +913,28 @@ jobs:
       - name: Arch packaging dependencies
         run: |
           set -e
-          pacman -Syu --needed --noconfirm base-devel patchelf wget zsync
+          pacman -Syu --needed --noconfirm base-devel git musl patchelf rust rust-musl wget xorg-server-xvfb zsync
+
+      # The AppImage copies its browser helper out of the mount and runs it from the data
+      # folder (#253): a static musl build runs on any system.
+      - name: Static browser helper
+        run: |
+          set -euo pipefail
+          case "${{ matrix.file_arch }}" in
+            x86_64) target=x86_64-unknown-linux-musl ;;
+            arm64)  target=aarch64-unknown-linux-musl ;;
+          esac
+          echo "MUSL_TARGET=$target" >> "$GITHUB_ENV"
+          flags="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo$(printf '\037')--remap-path-prefix=$PWD=mdm"
+          CARGO_ENCODED_RUSTFLAGS="$flags" cargo build --locked --release --target "$target" -p mdm-nmhost
 
       - name: AppImage
         shell: bash
         run: |
           set -euo pipefail
           script=$PWD/tools/installer/build-appimage.sh
+          nmhost=$(readlink -f "target/${MUSL_TARGET:?}/release/misterdownloadmanager-nmhost")
+          [ -x "$nmhost" ] || { echo "no static browser helper for ${{ matrix.file_arch }}" >&2; exit 1; }
           tarfile=$(find target/dist -maxdepth 1 -name "MisterDownloadManager-*-linux-${{ matrix.file_arch }}.tar.gz" | head -1)
           [ -n "$tarfile" ] || { echo "no ${{ matrix.file_arch }} tar.gz to build an AppImage from" >&2; exit 1; }
           tarfile=$(readlink -f "$tarfile")
@@ -930,7 +945,7 @@ jobs:
           tar -xzf "$tarfile" -C appimage
           cd appimage
           tree=$(find . -mindepth 1 -maxdepth 1 -type d | head -1)
-          bash "$script" "$tree" "$version" "${{ matrix.file_arch }}"
+          bash "$script" "$tree" "$version" "${{ matrix.file_arch }}" "$nmhost"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
