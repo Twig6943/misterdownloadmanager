@@ -16,8 +16,6 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 ANYLINUX_TOOLS_COMMIT=fe3fd90c8199206bec3e83ab154928835cb56930
 SHARUN="https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/$ANYLINUX_TOOLS_COMMIT/useful-tools/quick-sharun.sh"
 SHARUN_SHA256="8018db1f62c661c54be2aedef58af0573190ad6c96595ab1d48a57b49537fc87"
-DEBLOATED_PKGS="https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/$ANYLINUX_TOOLS_COMMIT/useful-tools/get-debloated-pkgs.sh"
-DEBLOATED_PKGS_SHA256="ed6040110f3c5793be0cb577dc60f2922c90a32ba7e108e37cc1aa0e49fed43b"
 
 export VERSION
 export OUTPATH=./dist
@@ -33,13 +31,8 @@ rm -rf "$PWD/AppDir" "$PWD/dist"
 
 # ADD LIBRARIES
 wget --retry-connrefused --tries=30 "$SHARUN" -O ./quick-sharun
-wget --retry-connrefused --tries=30 "$DEBLOATED_PKGS" -O ./get-debloated-pkgs
 printf '%s  %s\n' "$SHARUN_SHA256" ./quick-sharun | sha256sum -c -
-printf '%s  %s\n' "$DEBLOATED_PKGS_SHA256" ./get-debloated-pkgs | sha256sum -c -
-chmod +x ./quick-sharun ./get-debloated-pkgs
-
-# Debloated pkgs
-./get-debloated-pkgs --add-common --prefer-nano
+chmod +x ./quick-sharun
 
 # Deploy dependencies
 ./quick-sharun \
@@ -52,13 +45,14 @@ chmod +x ./quick-sharun ./get-debloated-pkgs
 install -D -m 644 "$TREE/mdm-firefox.xpi" "$TREE/LICENSE" "$TREE/ATTRIBUTION.md" AppDir/bin/
 cp -r "$TREE/extension-chromium" AppDir/bin/
 # The desktop's file metadata and the one-colour tray icon
-mkdir -p AppDir/share/metainfo AppDir/share/icons/hicolor/scalable/apps
+mkdir -p AppDir/share/metainfo AppDir/share/icons/hicolor/256x256/apps
+mkdir -p AppDir/share/metainfo AppDir/share/icons/hicolor/symbolic/apps
 install -D -m 644 "$ROOT/data/linux/io.github.anefzaoui.misterdownloadmanager.metainfo.xml" \
 	AppDir/share/metainfo/io.github.anefzaoui.misterdownloadmanager.metainfo.xml
-install -D -m 644 "$ROOT/data/linux/misterdownloadmanager.svg" \
-	AppDir/share/icons/hicolor/scalable/apps/io.github.anefzaoui.misterdownloadmanager.svg
+install -D -m 644 "$ROOT/crates/app/assets/icons/app/mdm-256.png" \
+	AppDir/share/icons/hicolor/256x256/apps/io.github.anefzaoui.misterdownloadmanager.png
 install -D -m 644 "$ROOT/crates/app/assets/icons/app/mdm-symbolic.svg" \
-	AppDir/share/icons/hicolor/scalable/apps/misterdownloadmanager-symbolic.svg
+	AppDir/share/icons/hicolor/symbolic/apps/io.github.anefzaoui.misterdownloadmanager-symbolic.svg
 
 # Turn AppDir into AppImage
 ./quick-sharun --make-appimage
