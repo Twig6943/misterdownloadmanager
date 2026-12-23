@@ -60,6 +60,7 @@ Its archive's test found files in it that don't read back whole ([Testing archiv
 3. Is **Options → General → Use advanced browser integration** on, and your browser ticked under **Capture downloads from the following browsers**?
 4. Is the file's type in **Options → File types**? Only listed types are taken automatically. **Download with Mister Download Manager** on the right-click menu takes any link.
 5. Is the site in **Don't start downloading automatically from the following sites**?
+6. May the extension read the site, and run in that window? A site it may not read, or a private window it isn't allowed in, keeps its downloads in the browser. See [Let the extension work on every site and in private windows](guide-browser-extension-permissions.md).
 
 When none of this helps, the browser keeps the download, so nothing is lost. The extension's toolbar button says why it couldn't reach MDM; see [The browser and MDM aren't connected](browser-help.md).
 
@@ -136,6 +137,7 @@ On Windows, MDM draws its windows with Direct3D 12; on Linux and macOS, with Ope
 - Updating the graphics driver from the card maker's site (Intel, AMD or NVIDIA) fixes many of these problems.
 - A freeze whose report shows the window thread inside the graphics driver as it shows a frame (`ig4icd64.dll` or `ig9icd64.dll` for Intel, `nvoglv64.dll` for NVIDIA, `atio6axx.dll` for AMD, under `opengl32.dll`) is the driver's OpenGL stuck, not MDM: on Windows, choose **View → Draw with → Direct3D** (the default) and restart MDM, and update the graphics driver. If **Draw with** says Direct3D didn't start there, the line under it says why; MDM then remembers the freeze and draws with WARP from the next start.
 - A crash report whose crashed thread is inside the graphics driver while MDM drew with OpenGL is the same: the driver's names above, or `d3d11.dll` alone with nothing of MDM's on the thread (NVIDIA's driver on a laptop with two graphics chips shows OpenGL's frames through Direct3D 11). On Windows, MDM remembers it and draws with Direct3D 12 from the next start, on WARP if the card can't; updating the graphics driver is still the real fix.
+- On Windows, the same goes for Direct3D 12 on a graphics card: after MDM crashed inside the card's driver (`nvwgf2umx.dll` for NVIDIA, `amdxc64.dll` for AMD, `igd12um…` for Intel), or its window froze there or while waiting for the card, MDM draws with OpenGL from the next start, and **View → Draw with** says why. It tries Direct3D 12 again after a graphics driver update or a month; choosing **Direct3D** there tries it at the next start. If OpenGL failed too (a display failure can make both fail on a good card), MDM draws with a software renderer, which keeps the processor busier; the first start 6 hours or more later tries the card once more by itself. A freeze waiting for the card is recognised only once the crash report window has downloaded the release's symbols, so leave that window open until it shows the report. A crash in another program's overlay or recorder (Bandicam, RivaTuner) doesn't change how MDM draws: close or update that program.
 - A freeze or crash report says which one was drawing, on which graphics card and driver, and why that one (chosen, the default, or the other one failing), on its `Drawing with:` line near the top: include it when you report a problem. A freeze report also says whether MDM was busy, waiting, or hardly ran at all (a computer too busy to run it); see [Crash reports](crash-reports.md).
 
 ## The setup or MDM won't start
@@ -150,21 +152,7 @@ On Windows, MDM draws its windows with Direct3D 12; on Linux and macOS, with Ope
 
 ## My antivirus or VirusTotal flags MDM {#antivirus}
 
-It is most likely a false alarm. Some antivirus programs judge a program they don't know by an educated guess, not by a known virus: detection names such as `Malware.AI`, `Gen:`, `ML` or `Heur` mean such a guess. What they flag most is a new download few people have run yet, from a small project, without a publisher's signature; MDM's installer isn't code-signed yet. On VirusTotal, a handful of engines flagging a new setup while most stay clean is the usual sign of a false positive.
-
-**Check that your copy is ours:**
-
-1. Download MDM only from [misterdownloadmanager.com](https://misterdownloadmanager.com/download.html) or [GitHub Releases](https://github.com/anefzaoui/misterdownloadmanager/releases).
-2. Get your file's SHA-256 checksum, with the downloaded file's name in place of `<file>`: on Windows, in PowerShell, `Get-FileHash <file>`; on Linux, `sha256sum <file>`; on macOS, `shasum -a 256 <file>`.
-3. Compare it with the same file's line in that release's `SHA256SUMS.txt` (capital or small letters don't matter). To be sure the list itself is ours, check its signature, `SHA256SUMS.txt.sig`, with MDM's release key: see [Check your download](https://misterdownloadmanager.com/download.html#check-your-download).
-
-If they match, it is the file we published. MDM is open source and built in public: every release is built from the [public source code](https://github.com/anefzaoui/misterdownloadmanager) by GitHub Actions, on GitHub's servers, with [every build's log](https://github.com/anefzaoui/misterdownloadmanager/actions) there to see, so anyone can read what went into it and build it again.
-
-**Then:**
-
-- Report the file to your antivirus as a false positive: [Microsoft Defender](https://www.microsoft.com/en-us/wdsi/filesubmission), [Malwarebytes](https://help.malwarebytes.com/hc/en-us/articles/31589211404571-Report-a-false-positive-to-Malwarebytes-Support), [Avast](https://www.avast.com/report-false-positive), [AVG](https://www.avg.com/en-ww/report-false-positive), [Bitdefender](https://www.bitdefender.com/consumer/support/answer/29358/), [Kaspersky](https://support.kaspersky.com/1870), [ESET](https://support.eset.com/en/kb141).
-- [Tell us on GitHub](https://github.com/anefzaoui/misterdownloadmanager/issues) which antivirus it was, the detection's name and the file, so we can report it too.
-- If your antivirus quarantined MDM, restore it and add an exception for its folder.
+It is most likely a false alarm: some antivirus programs judge a program they don't know by an educated guess (detection names such as `Malware.AI`, `Gen:`, `ML`, `HEUR:` or Kaspersky's `UDS:`), and a new download from a small project, without a publisher's signature, is what they flag most. Check that your copy is ours by its SHA-256 checksum, then report the false alarm to your antivirus and tell us on GitHub. The steps, the commands for Windows, Linux and macOS, and the antivirus makers' report pages are on one page: [Is Mister Download Manager safe?](https://misterdownloadmanager.com/safety.html#antivirus)
 
 If the checksum doesn't match, or the copy came from anywhere else, don't run it: delete it and [tell us](https://github.com/anefzaoui/misterdownloadmanager/issues).
 

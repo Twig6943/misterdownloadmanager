@@ -111,6 +111,7 @@ impl App {
             || self.duplicate.is_some()
             || self.shown_existing.is_some()
             || self.limit_notice.is_some()
+            || self.cnl.ask.is_some()
             || !self.complete.is_empty()
             || !self.summaries.is_empty()
             || !self.checksums.is_empty()
@@ -548,6 +549,7 @@ impl App {
                 summary: r.summary,
                 icon: r.icon,
                 image: None,
+                square: false,
                 trailing: Trailing::None,
                 enabled: true,
                 danger: false,

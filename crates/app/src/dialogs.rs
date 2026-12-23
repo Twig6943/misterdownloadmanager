@@ -1413,7 +1413,12 @@ fn dialog_window<T>(
         // One the user resizes can fill the screen too.
         .with_maximize_button(sizable);
     if let Some(least_win) = least_win {
-        builder = builder.with_min_inner_size(least_win);
+        let mapped = ctx.data(|d| d.get_temp::<bool>(key.with("mapped")).unwrap_or(false));
+        builder = floating(
+            builder.with_min_inner_size(least_win),
+            window_protocol(),
+            mapped,
+        );
     }
     // Every dialog carries the app icon: without one Windows draws its generic placeholder.
     builder = crate::quiet(builder.with_icon(crate::app_icon()));
@@ -1605,6 +1610,11 @@ fn dialog_window<T>(
         matches!(out, Outcome::Open),
         activate,
     );
+    // On the screen since an earlier pass: a window the user resizes may be resized from the next
+    // one on ([`floating`]).
+    if sizable && ctx.data(|d| d.get_temp::<bool>(key.with("shown")).unwrap_or(false)) {
+        ctx.data_mut(|d| d.insert_temp(key.with("mapped"), true));
+    }
     // A question takes the focus once it is shown (not while hidden for its theme), and so does
     // Download File Info on Linux (#484): asked for from the browser, it opened behind it.
     // Windows and macOS lift and focus in `keep_theme` once visible.
@@ -1640,6 +1650,67 @@ fn dialog_window<T>(
         forget_window(ctx, vid, key);
     }
     out
+}
+
+/// The protocol MDM's windows speak on Linux.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+enum Protocol {
+    /// X11's, XWayland's too.
+    X11,
+    Wayland,
+}
+
+/// [`Protocol`] of this start; None elsewhere than on Linux, and on a desktop, which floats every
+/// window: GNOME takes minimize and maximize away from one that says it is a dialog (X11, where
+/// the window manager tells: `unix::csd::tiling_window_manager`), and KDE Plasma cuts off the close
+/// button of one that can be resized only once it is on the screen (Wayland).
+fn window_protocol() -> Option<Protocol> {
+    #[cfg(test)]
+    if let Some(p) = TEST_PROTOCOL.get() {
+        return Some(p);
+    }
+    #[cfg(all(target_os = "linux", not(test)))]
+    return if crate::unix::on_wayland() {
+        (!crate::unix::desktop_has_taskbar()).then_some(Protocol::Wayland)
+    } else {
+        crate::unix::csd::tiling_window_manager().then_some(Protocol::X11)
+    };
+    #[cfg(not(all(target_os = "linux", not(test))))]
+    None
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The protocol a test's dialogs are opened with.
+    static TEST_PROTOCOL: std::cell::Cell<Option<Protocol>> = const { std::cell::Cell::new(None) };
+}
+
+/// The builder of a dialog the user resizes, so that a tiling window manager floats it as it does
+/// the fixed ones (#3615, #3341). Hyprland, sway, i3 and their kind float a window whose size is
+/// fixed by themselves, and tile any other that doesn't say what it is; they decide once, when
+/// the window first comes on the screen.
+///
+/// - X11: the window says it is a dialog (EWMH's type). Not the main window's transient: a
+///   desktop brings the parent forward with its dialog, and a browser's download would bring the
+///   main window up.
+/// - Wayland, where a dialog can only be told by its parent (the same objection, and winit has
+///   none): it opens at a fixed size, and can be resized once it is on the screen (`mapped`).
+fn floating(
+    builder: egui::ViewportBuilder,
+    protocol: Option<Protocol>,
+    mapped: bool,
+) -> egui::ViewportBuilder {
+    match protocol {
+        None => builder,
+        Some(Protocol::X11) => builder.with_window_type(egui::X11WindowType::Dialog),
+        // winit kept the fixed size as the least and the largest: both are given again.
+        Some(Protocol::Wayland) if mapped => builder.with_max_inner_size(egui::Vec2::INFINITY),
+        Some(Protocol::Wayland) => egui::ViewportBuilder {
+            min_inner_size: None,
+            ..builder.with_resizable(false)
+        },
+    }
 }
 
 /// The least size of a window the user resizes (title bar included, `caption_h`) whose layout's
@@ -1679,6 +1750,7 @@ fn forget_window(ctx: &egui::Context, vid: ViewportId, key: egui::Id) {
         d.remove::<[f32; 2]>(key.with("start-size"));
         d.remove::<[f32; 2]>(key.with("size-now"));
         d.remove::<[f32; 2]>(key.with("least-was"));
+        d.remove::<bool>(key.with("mapped"));
         d.remove::<bool>(key.with("of-main"));
         d.remove::<u32>(key.with("of-main-tries"));
     });
@@ -2034,6 +2106,9 @@ pub struct AddUrl {
     /// "Add the page's files instead of the page" (`crate::pagefiles`): OK reads a web page's
     /// address for its files, to pick from in Link grabber. As it was last left.
     pub page_files: bool,
+    /// The web page OK gave is being read for its files (`crate::pagefiles`): the window
+    /// stays, says so, and OK waits for the answer.
+    pub reading: bool,
 }
 
 pub struct NewUrl {
@@ -2042,6 +2117,13 @@ pub struct NewUrl {
 }
 
 impl AddUrl {
+    /// The web page OK gave was read and had no files (or wasn't a page): why, in the window,
+    /// which stays open to change the address or untick the box.
+    pub fn not_read(&mut self, why: String) {
+        self.reading = false;
+        self.error = Some(why);
+    }
+
     /// Opens like IDM's: pre-filled with the clipboard's text when it is an http(s) URL (or a
     /// magnet link: OK then opens Add torrent). The clipboard is read off the window's thread,
     /// and the address put in the box on the frame it comes ([`AddUrl::fill_from_clipboard`]).
@@ -2274,8 +2356,14 @@ impl AddUrl {
                         .clicked(),
                     )
                 };
-                if let Some(e) = &self.error {
-                    let red = winui::ERROR();
+                // i18n: Add URL window: shown while the web page at the address is read for its files ("Add the page's files instead of the page" ticked)
+                let reading = self.reading.then(|| crate::i18n::t("Reading the page..."));
+                if let Some(e) = reading.or(self.error.as_deref()) {
+                    let color = if self.reading {
+                        winui::TEXT()
+                    } else {
+                        winui::ERROR()
+                    };
                     let (x, y, right) = at.error;
                     // Ends before the OK / Cancel buttons; whole on hover when cut.
                     // On the group box's top line, over a strip of the dialog's colour (as a
@@ -2294,7 +2382,7 @@ impl AddUrl {
                         o.x + x,
                         o.y + y,
                         e,
-                        red,
+                        color,
                         o.x + right,
                         false,
                         "add-url-error",
@@ -2304,7 +2392,8 @@ impl AddUrl {
                 if cancel || (!list_was_open && winui::escape_pressed(ui)) {
                     return Outcome::Closed;
                 }
-                if ok || (enter && !list_was_open) {
+                // While the page is read, OK waits: pressed again, it would read it twice.
+                if !self.reading && (ok || (enter && !list_was_open)) {
                     match crate::model::parse_address(&self.address) {
                         // A site this edition doesn't download from (edition.rs): why, here.
                         Ok(url) if crate::edition::refused(url.as_str()).is_some() => {
@@ -7928,7 +8017,7 @@ fn open_file_platform(path: &Path) -> Result<(), std::io::Error> {
 pub fn open_download_in_front(path: &Path, moved_away: bool) {
     let path = path.to_owned();
     crate::launch::spawn("open file", move || {
-        hand_over(&path, moved_away, |p| {
+        hand_over(&opens_as(&path), moved_away, |p| {
             #[cfg(windows)]
             let opened = crate::win32::open_file_in_front(p);
             #[cfg(not(windows))]
@@ -7942,9 +8031,22 @@ pub fn open_download_in_front(path: &Path, moved_away: bool) {
 /// other than the window's (Download complete asks it through `launch::Asked`: whether it
 /// failed decides whether the box stays open).
 pub fn open_download_now(path: &Path, moved_away: bool) -> bool {
-    hand_over(path, moved_away, |p| {
+    hand_over(&opens_as(path), moved_away, |p| {
         open_file_platform(p).map_err(|e| e.to_string())
     })
+}
+
+/// What Open opens for the download saved at `path`: its file; or, for an archive MDM extracted
+/// and then removed this session (#3391), the folder its files went to, while that folder is
+/// still there (moved or deleted since, the download is told missing, as any other). Open in the
+/// list, in Download complete and in the browser popup's list all ask it. Looks at the disk:
+/// never on the window's thread.
+fn opens_as(path: &Path) -> PathBuf {
+    (!path.exists())
+        .then(|| crate::extractq::extracted_to(path))
+        .flatten()
+        .filter(|folder| folder.is_dir())
+        .unwrap_or_else(|| path.to_owned())
 }
 
 /// Why a download's file isn't where MDM saved it, when it was dragged out of Download complete
@@ -8031,33 +8133,7 @@ fn show_in_folder_now(path: &Path) {
         return;
     }
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        if !path.exists() {
-            if let Some(dir) = path.parent().filter(|d| d.is_dir()) {
-                crate::launch::open(dir);
-            }
-            return;
-        }
-        // Another file manager set up to open folders (#446): Explorer's `/select` would start
-        // Explorer anyway. The folder goes to the system, which runs that one; it can't be told
-        // which file to select in a way every file manager reads.
-        if let Some(opener) = crate::win32::folder_opener() {
-            tracing::info!("show in folder: folders open with {opener}");
-            if let Some(dir) = path.parent().filter(|d| d.is_dir()) {
-                crate::launch::open(dir);
-                return;
-            }
-        }
-        // Explorer reads `/select,"C:\a b\c.mp4"` — quoted after the comma. Rust's own quoting
-        // would wrap the whole argument ("/select,C:\a b\c.mp4"), which Explorer doesn't
-        // understand: it opened its default folder for any path with a space (user report
-        // 2026-10-29, a user folder with a space in its name). Windows paths can't contain a
-        // quote.
-        let _ = std::process::Command::new("explorer")
-            .raw_arg(format!("/select,\"{}\"", path.display()))
-            .spawn();
-    }
+    crate::launch::folders::show_file(path, &crate::launch::folders::Windows);
     #[cfg(unix)]
     crate::unix::show_in_folder(path);
 }
@@ -8453,17 +8529,20 @@ pub struct QueuePick {
 #[derive(Clone, Default)]
 pub struct QueueChoices {
     names: Vec<String>,
+    marks: Vec<crate::queue::QueueMark>,
     icons: Vec<winui::ItemIcon>,
 }
 
 impl QueueChoices {
     /// The queues: each one's name, and whether it is a synchronization queue.
     pub fn new(queues: Vec<(String, bool)>) -> Self {
-        let icons = queues
+        let marks = crate::queue::marks(queues.iter().map(|(_, sync)| *sync));
+        let icons = marks
             .iter()
-            .map(|(_, sync)| winui::ItemIcon::Shell(crate::scheduler::queue_icon(*sync)))
+            .map(|m| winui::ItemIcon::Shell(crate::chrome::IconKey::Queue(*m)))
             .collect();
         QueueChoices {
+            marks,
             names: queues.into_iter().map(|(name, _)| name).collect(),
             icons,
         }
@@ -8493,13 +8572,19 @@ impl QueueChoices {
 }
 
 impl QueuePick {
-    /// The queues: each one's name, and whether it is a synchronization queue.
-    pub fn new(queues: Vec<(String, bool)>) -> Self {
+    /// `queues` to choose from, `chosen` offered first.
+    pub fn new(queues: QueueChoices, chosen: usize) -> Self {
         QueuePick {
-            queues: QueueChoices::new(queues),
-            chosen: 0,
+            queues,
+            chosen,
             start: false,
         }
+    }
+
+    /// The queue on offer now (the tests read it).
+    #[cfg(test)]
+    pub fn chosen(&self) -> usize {
+        self.chosen
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<(usize, bool)> {
@@ -8567,9 +8652,9 @@ impl QueuePick {
 
     /// [`QueuePick::show`] on a phone: phonekit's sheet.
     fn phone(&mut self, ctx: &egui::Context) -> Outcome<(usize, bool)> {
-        use crate::app::phone::Ico;
         use crate::phonekit::{self as kit, Row, Trailing};
         let names = self.queues.names.clone();
+        let marks = self.queues.marks.clone();
         let (chosen, start) = (self.chosen, self.start);
         let mut pick = None;
         let mut flip = false;
@@ -8585,8 +8670,9 @@ impl QueuePick {
                 );
                 for (k, name) in names.iter().enumerate() {
                     let shown = crate::i18n::t(name);
+                    let (uri, bytes) = crate::icons::queue_svg(marks[k]);
                     let r = Row::new(shown)
-                        .icon(Ico::Queues)
+                        .picture(uri, bytes)
                         .trailing(Trailing::Radio(k == chosen));
                     if kit::row(ui, egui::Id::unique(("phone-queue-pick-row", k)), &r).clicked() {
                         pick = Some(k);
@@ -8713,6 +8799,121 @@ impl Confirm {
                     Outcome::Closed
                 } else if yes || winui::enter_pressed(ui) {
                     Outcome::Done(())
+                } else {
+                    Outcome::Open
+                }
+            },
+        )
+    }
+}
+
+/// A YouTube link that names a video and the playlist it was opened from (#2737,
+/// `pages::video_in_playlist`), asked before anything is looked up: this video, or the whole
+/// playlist. `Done(false)` for the video (Enter), `Done(true)` for the playlist; `Closed`
+/// (Escape, the window's X, Back on a phone) adds nothing. The caller keeps what it asks about.
+pub struct VideoOrPlaylist {
+    /// The link as it was given: "This video" looks it up as it is, as before the question.
+    pub page: String,
+    /// The playlist's own page, looked up for "The whole playlist".
+    pub playlist: String,
+    /// The link came with these (a phone's Share).
+    pub context: mdm_ipc::Command,
+}
+
+/// [`VideoOrPlaylist`]'s client width.
+const VIDEO_OR_LIST_W: f32 = 400.0;
+
+impl VideoOrPlaylist {
+    pub fn new(
+        page: &str,
+        found: mdm_tools::pages::VideoInPlaylist,
+        context: mdm_ipc::Command,
+    ) -> Self {
+        VideoOrPlaylist {
+            page: page.to_owned(),
+            playlist: found.playlist,
+            context,
+        }
+    }
+
+    /// The question, translated.
+    pub fn text(&self) -> &'static str {
+        crate::i18n::t(
+            // i18n: asked when a pasted YouTube link names a video and the playlist it was opened from: download the one video or every video of the playlist
+            "This link opens a video in a playlist. Download only this video, or every video of the playlist?",
+        )
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<bool> {
+        // i18n: title of the question asked when a pasted YouTube link names a video and its playlist
+        let title = crate::i18n::mark("Video in a playlist");
+        // i18n: button: download only the video the pasted link opens, not its playlist
+        let one = crate::i18n::mark("This video");
+        // i18n: button: download every video of the playlist the pasted link names
+        let whole = crate::i18n::mark("The whole playlist");
+        // A phone: phonekit's choice (a tap chooses, Back cancels), not a desktop window.
+        if crate::app::phone::active(ctx) {
+            let mut d = crate::phonekit::Dialog::choice(
+                self.text(),
+                vec![
+                    crate::i18n::t(one).to_owned(),
+                    crate::i18n::t(whole).to_owned(),
+                ],
+                None,
+            );
+            return match crate::phonekit::dialog(
+                ctx,
+                egui::Id::unique("phone-video-or-playlist"),
+                &mut d,
+            ) {
+                crate::phonekit::DialogOut::Chose(k) => Outcome::Done(k == 1),
+                crate::phonekit::DialogOut::Cancelled => Outcome::Closed,
+                _ => Outcome::Open,
+            };
+        }
+        let text = self.text();
+        let key = "video-or-playlist";
+        let extra = grow_extra(ctx, key);
+        question(
+            ctx,
+            key,
+            title,
+            [VIDEO_OR_LIST_W, 96.0 + extra],
+            false,
+            winui::BG(),
+            |ui, o| {
+                let p = ui.painter().clone();
+                let right = VIDEO_OR_LIST_W - 11.0;
+                let lines = winui::readable_paragraph(
+                    ui,
+                    &p,
+                    o.x + 11.0,
+                    o.y + 22.0,
+                    text,
+                    winui::TEXT(),
+                    o.x + right,
+                    13.0,
+                    (key, "text"),
+                );
+                grow_to(ui.ctx(), key, lines, 3);
+                // Right-aligned, each as wide as its label; on two lines only where a language
+                // needs more room than the window has.
+                let need =
+                    winui::button_width(&p, one, 73.0) + winui::button_width(&p, whole, 73.0) + 8.0;
+                let row =
+                    winui::fit_button_row(&p, &[one, whole], (right - need).max(11.0), right, 8.0);
+                let top = 85.0 + extra - row.height;
+                let at = |i: usize| r(o, row.places[i].0, top, row.places[i].1, row.height);
+                let video =
+                    winui::button_shown(ui, at(0), &row.labels[0], ButtonKind::Default).clicked();
+                let list =
+                    winui::button_shown(ui, at(1), &row.labels[1], ButtonKind::Normal).clicked();
+                if winui::escape_pressed(ui) {
+                    Outcome::Closed
+                } else if list {
+                    Outcome::Done(true)
+                } else if video || winui::enter_pressed(ui) {
+                    Outcome::Done(false)
                 } else {
                     Outcome::Open
                 }
@@ -10087,6 +10288,28 @@ impl GroupDone {
 mod tests {
     use super::*;
 
+    /// #3391: Open on an extracted and removed archive answers with the folder its files went
+    /// to only while that is a folder on the disk; else with the archive's own path, which is
+    /// then told missing.
+    #[test]
+    fn an_extracted_and_removed_archive_opens_only_a_folder_that_is_there() {
+        let d = tempfile::tempdir().unwrap();
+        // Never on the disk: as after its extraction removed it.
+        let archive = d.path().join("opens-as-3391.zip");
+        let folder = d.path().join("opens-as-3391");
+        assert_eq!(opens_as(&archive), archive, "nothing extracted");
+        crate::extractq::remember_gone(std::slice::from_ref(&archive), &folder);
+        assert_eq!(opens_as(&archive), archive, "the folder is missing");
+        std::fs::write(&folder, b"a file").unwrap();
+        assert_eq!(opens_as(&archive), archive, "a file has the folder's name");
+        std::fs::remove_file(&folder).unwrap();
+        std::fs::create_dir(&folder).unwrap();
+        assert_eq!(opens_as(&archive), folder, "the folder is there");
+        // The archive back at its place (downloaded again): itself, not the folder.
+        std::fs::write(&archive, b"an archive").unwrap();
+        assert_eq!(opens_as(&archive), archive, "the archive is there");
+    }
+
     /// Download complete's time line (#2433): none for a download whose time isn't known, the
     /// time alone without a speed, both when both are known, in the dialogs' own formats.
     #[test]
@@ -10875,14 +11098,19 @@ mod tests {
         );
     }
 
-    /// #2008: Download later's queue list shows each queue's icon, the Scheduler's: the linked
-    /// folder for a synchronization queue.
+    /// #2008, #3611: Download later's queue list shows each queue's own icon, the one it has in
+    /// the list, the Categories pane and the Scheduler.
     #[test]
-    fn each_queue_in_the_pick_has_the_schedulers_icon() {
-        let q = QueuePick::new(vec![("Main".into(), false), ("Sync".into(), true)]);
-        assert_eq!(q.queues.names, ["Main", "Sync"]);
-        let silk = |name| winui::ItemIcon::Shell(crate::chrome::IconKey::Silk(name));
-        assert!(q.queues.icons == [silk("folder"), silk("folder_link")]);
+    fn each_queue_in_the_pick_has_its_own_icon() {
+        use crate::queue::QueueMark::{Main, Own, Sync};
+        let q = QueueChoices::new(vec![
+            ("Main".into(), false),
+            ("Sync".into(), true),
+            ("Tonight".into(), false),
+        ]);
+        assert_eq!(q.names, ["Main", "Sync", "Tonight"]);
+        let icon = |m| winui::ItemIcon::Shell(crate::chrome::IconKey::Queue(m));
+        assert!(q.icons == [icon(Main), icon(Sync), icon(Own(0))]);
     }
 
     /// #1741: the first Download File Info is the window it always was; the others are
@@ -11058,6 +11286,93 @@ mod tests {
         assert!(!pass(true), "again, first its theme");
         assert!(pass(true), "and then it is shown");
         assert!(!pass(true));
+    }
+
+    /// #3615, #3341: a dialog the user resizes says it is one (X11), or opens at a fixed size and
+    /// is resized once it is on the screen (Wayland), so that tiling window managers float it. The
+    /// next opening starts over, also when the last one ended without a closing pass.
+    #[test]
+    fn a_dialog_the_user_resizes_floats_on_tiling_window_managers() {
+        egui::Context::set_immediate_viewport_renderer(move |ctx, viewport| {
+            let input = egui::RawInput {
+                viewport_id: viewport.ids.this,
+                viewports: std::iter::once((viewport.ids.this, egui::ViewportInfo::default()))
+                    .collect(),
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(300.0, 200.0))),
+                ..Default::default()
+            };
+            let mut ui_cb = viewport.viewport_ui_cb;
+            let mut out = ctx.run_ui(input, |ui| ui_cb(ui));
+            out.textures_delta.clear();
+        });
+        // A test-only title, kept out of the catalog (extract.py reads literal titles).
+        let title = String::from("test window 3615");
+        let title = title.as_str();
+        let id = "test-3615";
+        // A pass with the dialog (or not): its window as built then.
+        let pass = |ctx: &egui::Context, open: bool| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if open {
+                    let _ = sizable_window(
+                        ui.ctx(),
+                        id,
+                        title,
+                        [200.0, 100.0],
+                        [300.0, 200.0],
+                        false,
+                        egui::Color32::LIGHT_GRAY,
+                        |_, _, _| Outcome::<()>::Open,
+                    );
+                }
+            });
+            out.textures_delta.clear();
+            out.viewport_output
+                .remove(&ViewportId::from_hash_of(id))
+                .map(|o| o.builder)
+        };
+        let new_context = || {
+            let ctx = egui::Context::default();
+            ctx.set_embed_viewports(false);
+            ctx
+        };
+
+        TEST_PROTOCOL.set(Some(Protocol::X11));
+        let ctx = new_context();
+        for n in 1..=4 {
+            let b = pass(&ctx, true).unwrap();
+            assert_eq!(b.window_type, Some(egui::X11WindowType::Dialog), "pass {n}");
+            assert_eq!(b.resizable, Some(true), "pass {n}");
+            assert_eq!(b.min_inner_size, Some(vec2(200.0, 100.0)), "pass {n}");
+        }
+
+        TEST_PROTOCOL.set(Some(Protocol::Wayland));
+        let ctx = new_context();
+        for opening in 1..=2 {
+            for n in 1..=5 {
+                let b = pass(&ctx, true).unwrap();
+                // Painted in the first pass, told to show in the second.
+                let mapped = n > 2;
+                let what = format!("opening {opening}, pass {n}");
+                assert_eq!(b.resizable, Some(mapped), "{what}");
+                assert_eq!(
+                    b.min_inner_size,
+                    mapped.then_some(vec2(200.0, 100.0)),
+                    "{what}"
+                );
+                assert_eq!(
+                    b.max_inner_size,
+                    mapped.then_some(egui::Vec2::INFINITY),
+                    "{what}"
+                );
+            }
+            // Gone without a closing pass.
+            assert!(pass(&ctx, false).is_none());
+        }
+
+        // Windows and macOS: as it was.
+        TEST_PROTOCOL.set(None);
+        let b = pass(&new_context(), true).unwrap();
+        assert_eq!((b.window_type, b.resizable), (None, Some(true)));
     }
 
     /// #394: the question's answers: Enter ("Yes", the default) cancels the waiting ones too,

@@ -362,9 +362,12 @@ impl App {
                 let now = ctx.input(|i| i.time);
                 let seen: Option<f64> = ctx.data(|d| d.get_temp(seen_key));
                 // What the browser handed over is still open: Download video, Download File
-                // Info's sheet, or a question after it (a duplicate's, a folder's...).
-                let open =
-                    self.video_dlg.is_some() || !self.file_infos.is_empty() || self.phone_modal();
+                // Info's sheet, Link grabber (a page's Click'n'Load), or a question after it (a
+                // duplicate's, a folder's...).
+                let open = self.video_dlg.is_some()
+                    || !self.file_infos.is_empty()
+                    || self.grabber.is_some()
+                    || self.phone_modal();
                 match (open, seen) {
                     (true, _) => {
                         if seen.is_none() {
@@ -1317,11 +1320,17 @@ impl App {
                             Err(crate::i18n::t("Another queue has this name").to_owned())
                         } else {
                             match qi {
-                                Some(_) => self.edit_queues(|qs| {
-                                    if let Some(q) = qs.iter_mut().find(|q| q.name == name) {
-                                        q.name = text.clone();
+                                Some(_) => {
+                                    self.edit_queues(|qs| {
+                                        if let Some(q) = qs.iter_mut().find(|q| q.name == name) {
+                                            q.name = text.clone();
+                                        }
+                                    });
+                                    // Still the queue chosen last, under its new name.
+                                    if self.settings.last_queue.as_deref() == Some(name.as_str()) {
+                                        self.settings.last_queue = Some(text.clone());
                                     }
-                                }),
+                                }
                                 None => self.edit_queues(|qs| qs.push(Queue::new(&text, false))),
                             }
                             p.name = text.clone();

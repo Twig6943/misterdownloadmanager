@@ -193,6 +193,12 @@ pub struct VideoDialog {
     /// (0: none, then "All the uploader's" when offered, then `subs` in order).
     subs: Vec<SubChoice>,
     sub_pick: usize,
+    /// Subtitles only (#2731) was chosen when the choice was last followed
+    /// ([`Self::follow_subtitles_only`]), and the Subtitles list's choice from before it picked
+    /// a language by itself, with the one it picked: restored when a video is chosen again, if
+    /// the list still holds what MDM picked (a language changed by hand stays).
+    subs_only_was: bool,
+    subs_before_only: Option<(usize, usize)>,
     /// Put the subtitles into the video rather than beside it.
     embed: bool,
     /// Embed chapters (#827; settings.video_chapters).
@@ -425,6 +431,8 @@ impl VideoDialog {
             helpers: None,
             subs: Vec::new(),
             sub_pick: 0,
+            subs_only_was: false,
+            subs_before_only: None,
             embed: false,
             chapters: true,
             split_chapters: false,
@@ -542,16 +550,20 @@ impl VideoDialog {
         &self.page
     }
 
+    /// Nothing asked in it yet: opened from the menu, with no address in it.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.page.trim().is_empty() && self.lookup.is_none()
+    }
+
+    /// Whether it asks about the video that `page`, handed over with `context`, names.
+    pub(crate) fn is_for(&self, page: &str, context: &mdm_ipc::Command) -> bool {
+        self.page.trim() == page_context(page, context.clone()).0
+    }
+
     /// Opened for `page` (Add URL was given a video's page, or the browser's button was
     /// clicked with `context`): looks it up at once.
-    pub fn for_page(folder: PathBuf, page: &str, mut context: mdm_ipc::Command) -> Self {
-        let own = mdm_tools::pages::video_address(page);
-        // An embedded player taken to the video's own page (#359): the site that embedded it
-        // isn't that page's referer, and Dailymotion refuses its own page asked with one (403).
-        if own != page {
-            context.referer = None;
-        }
-        let page = own;
+    pub fn for_page(folder: PathBuf, page: &str, context: mdm_ipc::Command) -> Self {
+        let (page, context) = page_context(page, context);
         // The browser's "Download a part from here..." (#1662): Part ticked, From there.
         let part_at = context.video_part_from;
         VideoDialog {
@@ -655,6 +667,7 @@ impl VideoDialog {
         let part_to = self.part_to.clone();
         let part_exact = self.part_exact;
         let selected_subs = self.chosen_subs();
+        let subs_only = (self.subs_only_was, self.subs_before_only);
         self.set_video(v);
         if !name_is_auto {
             self.name = name;
@@ -668,6 +681,7 @@ impl VideoDialog {
         self.part_exact = part_exact;
         self.sub_pick = pick_for(&self.subs, &selected_subs);
         self.embed = selected_subs.embed;
+        (self.subs_only_was, self.subs_before_only) = subs_only;
 
         let offered = selected.as_ref().and_then(|selected| {
             self.video
@@ -758,6 +772,8 @@ impl VideoDialog {
             .then(|| crate::i18n::t("No video this can download on that page").into());
         self.subs = mdm_tools::resolve::sub_choices(&v, crate::i18n::code());
         self.sub_pick = pick_for(&self.subs, &self.pref);
+        self.subs_only_was = false;
+        self.subs_before_only = None;
         // Part's times (#1662): the whole video, From where the browser's player was when asked.
         let length = mdm_tools::part::length(v.duration);
         let hours = length.is_some_and(|l| l >= 3600);
@@ -790,6 +806,10 @@ impl VideoDialog {
         self.chosen = choices
             .iter()
             .position(|choice| choice.selector == add.selector)?;
+        // Subtitles only from the browser's video button (#2731): the language it asked for.
+        if mdm_tools::resolve::subtitles_only(&add.selector) && !add.subs.langs.is_empty() {
+            self.sub_pick = pick_for(&self.subs, &add.subs);
+        }
         self.rows.selected = Some(self.chosen);
         self.rows.show_row(self.chosen, 8);
         self.name_from_choice();
@@ -1455,6 +1475,48 @@ impl VideoDialog {
             self.name_for_part();
         }
         self.follow_sound();
+        self.follow_subtitles_only();
+    }
+
+    /// Subtitles only just chosen (#2731) with no subtitles chosen: a language at once
+    /// ([`mdm_tools::resolve::subs_only_pick`]: the interface's, else the video's own, else the
+    /// first), so Download Now takes it in one click; still changeable. A video chosen again
+    /// after that: the Subtitles list back to what it was, unless the language MDM picked was
+    /// changed by hand (that choice stays). Only on the change of choice, so
+    /// None picked by hand while Subtitles only is chosen stays (Download Now then says why
+    /// it is greyed, as for a video that has none to pick).
+    fn follow_subtitles_only(&mut self) {
+        let alone = self.subtitles_only();
+        if alone == self.subs_only_was {
+            return;
+        }
+        self.subs_only_was = alone;
+        if !alone {
+            if let Some((before, picked)) = self.subs_before_only.take()
+                && self.sub_pick == picked
+            {
+                self.sub_pick = before;
+            }
+            return;
+        }
+        if self.sub_pick != 0 {
+            return;
+        }
+        let spoken = self.video.as_ref().and_then(|(v, _)| v.language.as_deref());
+        let Some(s) = mdm_tools::resolve::subs_only_pick(&self.subs, crate::i18n::code(), spoken)
+        else {
+            return;
+        };
+        let Some(at) = self
+            .subs
+            .iter()
+            .position(|o| o.code == s.code && o.automatic == s.automatic)
+        else {
+            return;
+        };
+        let picked = at + 1 + usize::from(self.offers_all());
+        self.subs_before_only = Some((self.sub_pick, picked));
+        self.sub_pick = picked;
     }
 
     /// File name says the part (`Talk (1m30s-4m10s).mp4`, #1662) while it holds the name MDM
@@ -3675,6 +3737,27 @@ pub(crate) fn default_subs(v: &Video, c: &Choice, pref: &Subs) -> Subs {
     )
 }
 
+/// What "Subtitles only" saves when the browser's video button asked for it with no language
+/// picked there (#2731), as the Download video window would pick: the language of the last
+/// video's choice (Options') when this video has it, else
+/// [`mdm_tools::resolve::subs_only_pick`]'s (the interface's, the video's own, the first); none
+/// when the video has none to offer.
+pub(crate) fn subs_only_default(v: &Video, pref: &Subs) -> Subs {
+    let subs = mdm_tools::resolve::sub_choices(v, crate::i18n::code());
+    let all = all_offered(&subs);
+    let kept = subs_at(&subs, pick_in(&subs, pref, all), false, all);
+    if !kept.langs.is_empty() {
+        return kept;
+    }
+    mdm_tools::resolve::subs_only_pick(&subs, crate::i18n::code(), v.language.as_deref())
+        .map(|s| Subs {
+            langs: vec![s.code.clone()],
+            automatic: s.automatic,
+            embed: false,
+        })
+        .unwrap_or_default()
+}
+
 /// #852: the help page's section on installing a JavaScript runtime for yt-dlp.
 pub(crate) const JS_RUNTIME_HELP: &str = "video.md#javascript-runtime";
 
@@ -3714,19 +3797,38 @@ pub(crate) fn page_title<'a>(
     v: &Video,
     page: &str,
 ) -> Option<&'a str> {
+    title_given(context)
+        .filter(|_| v.page_titled || mdm_tools::resolve::named_after_address(&v.title, page))
+}
+
+/// The title of the page a video was sent from by the browser, as its file is named after it
+/// ([`page_title`]); none when it sent none.
+pub(crate) fn title_given(context: &mdm_ipc::Command) -> Option<&str> {
     context
         .video_title
         .as_deref()
         .map(|t| without_media_extension(t.trim()))
-        .filter(|t| {
-            !t.is_empty()
-                && (v.page_titled || mdm_tools::resolve::named_after_address(&v.title, page))
-        })
+        .filter(|t| !t.is_empty())
+}
+
+/// The address yt-dlp reads for the video's `page` a browser sent, and the browser's request for
+/// it (`context`).
+pub(crate) fn page_context(
+    page: &str,
+    mut context: mdm_ipc::Command,
+) -> (String, mdm_ipc::Command) {
+    let own = mdm_tools::pages::video_address(page);
+    // An embedded player taken to the video's own page (#359): the site that embedded it
+    // isn't that page's referer, and Dailymotion refuses its own page asked with one (403).
+    if own != page {
+        context.referer = None;
+    }
+    (own, context)
 }
 
 /// `title` without a video or sound file's extension at its end (`Episode 31.mp4` → `Episode
 /// 31`); as it is otherwise, or when nothing would be left.
-fn without_media_extension(title: &str) -> &str {
+pub(crate) fn without_media_extension(title: &str) -> &str {
     let media = |ext: &str| {
         mdm_engine::naming::TYPES.iter().any(|(t, e)| {
             e.eq_ignore_ascii_case(ext)
@@ -6074,6 +6176,60 @@ mod tests {
             add.dest.file_name().unwrap().to_string_lossy(),
             "A conference talk about download managers, recorded in Lisbon.srt"
         );
+    }
+
+    /// #2731: choosing Subtitles only with Subtitles on None picks a language at once (the
+    /// interface's, English here: the site's automatic English, as the uploader gave none), so
+    /// Download Now works in one click; a video chosen again puts None back, unless the picked
+    /// language was changed by hand. A language picked before is kept both ways, and None
+    /// picked by hand on Subtitles only stays.
+    #[test]
+    fn subtitles_only_picks_a_language_at_once() {
+        let mut d = looked_up(false);
+        d.show_sample();
+        let best = d.chosen;
+        assert_eq!(d.sub_pick, 0, "None, as Options have it");
+        d.pick("subtitles only");
+        assert!(d.subtitles_only());
+        assert_eq!(
+            d.chosen_subs(),
+            Subs {
+                langs: vec!["en".into()],
+                automatic: true,
+                embed: false,
+            },
+            "the interface's language, picked at once"
+        );
+        assert!(d.ready(), "Download Now takes it");
+        assert_eq!(d.subtitles_problem(), None);
+        choose(&mut d, best);
+        assert_eq!(d.sub_pick, 0, "a video again: None, as before");
+        // MDM's pick changed by hand on Subtitles only: the hand's choice stays going back.
+        d.pick("subtitles only");
+        let portuguese = 2 + d.subs.iter().position(|s| s.code == "pt-PT").unwrap();
+        assert_ne!(d.sub_pick, portuguese);
+        d.sub_pick = portuguese;
+        choose(&mut d, best);
+        assert_eq!(
+            d.sub_pick, portuguese,
+            "a language changed by hand isn't undone"
+        );
+        // A language picked before: kept, and kept going back.
+        d.sub_pick = 2 + d.subs.iter().position(|s| s.code == "de").unwrap();
+        let german = d.chosen_subs();
+        assert_eq!(german.langs, ["de"]);
+        d.pick("subtitles only");
+        assert_eq!(d.chosen_subs(), german);
+        choose(&mut d, best);
+        assert_eq!(d.chosen_subs(), german);
+        // None picked by hand on Subtitles only: it stays, and Download Now says why.
+        d.sub_pick = 0;
+        d.pick("subtitles only");
+        assert_ne!(d.sub_pick, 0);
+        d.sub_pick = 0;
+        d.name_from_choice();
+        assert_eq!(d.sub_pick, 0);
+        assert_eq!(d.subtitles_problem(), Some("Choose the subtitles to save"));
     }
 
     /// #2667: MKV chosen, a video's File name ends in `.mkv` and it is added as one, its

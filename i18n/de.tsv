@@ -2184,6 +2184,22 @@
 #. a country's name (where a download's server is)
 #, machine
 	Christmas Island	Weihnachtsinsel
+#. text in extension.rs
+#. a check of Test browser integration (Windows): Chrome and Edge can start MDM's small helper program (misterdownloadmanager-nmhost)
+#, machine
+	Chrome and Edge can start the helper program	Chrome und Edge können das Hilfsprogramm starten
+#. text in extension.rs
+#. a check of Test browser integration (Windows): Chrome and Edge can't start MDM's small helper program (misterdownloadmanager-nmhost); what happened shows on the line under it
+#, machine
+	Chrome and Edge can't start the helper program	Chrome und Edge können das Hilfsprogramm nicht starten
+#. text in extension.rs
+#. under "Chrome and Edge can't start the helper program" (Test browser integration, Windows): the environment variable ComSpec names another program than Windows' Command Prompt; {path} is what it should be. Command Prompt is Windows' own program: use Windows' name for it in this language
+#, machine
+	Chrome and Edge start it through Windows' Command Prompt, which the environment variable ComSpec names. Set ComSpec to {path}, then sign out of Windows and in again.	Chrome und Edge starten es über die Eingabeaufforderung von Windows, die die Umgebungsvariable ComSpec nennt. Setzen Sie ComSpec auf {path}, melden Sie sich dann von Windows ab und wieder an.
+#. text in extension.rs
+#. under "Chrome and Edge can't start the helper program" (Test browser integration, Windows). Command Prompt is Windows' own program: use Windows' name for it in this language
+#, machine
+	Chrome and Edge start it through Windows' Command Prompt; Firefox doesn't need it. Security software or a policy can stop that: allow misterdownloadmanager-nmhost.exe there, then restart the browser.	Chrome und Edge starten es über die Eingabeaufforderung von Windows; Firefox braucht sie nicht. Sicherheitssoftware oder eine Richtlinie kann das verhindern: Lassen Sie misterdownloadmanager-nmhost.exe dort zu und starten Sie den Browser neu.
 #. button in the download list; button in the Options window; text in phonekit.rs
 #. verb: clears this filter
 #, machine
@@ -6189,6 +6205,10 @@
 #. RSS feeds window: the title in the empty list of feeds
 #, machine
 	No feeds yet	Noch keine Feeds
+#. message or event log entry in the main window
+#. Add URL window, in red: "Add the page's files instead of the page" was ticked and the address had no files to list (or wasn't a web page); untick the box to download the address itself
+#, machine
+	No files found at this address	Keine Dateien unter dieser Adresse gefunden
 #. text in the Scheduler window
 #. Scheduler → Files in the queue: the title in the empty list
 #, machine
@@ -6197,10 +6217,6 @@
 #. the phone's torrent files: the search and the kind filter show no file
 #, machine
 	No files match	Keine übereinstimmenden Dateien
-#. message or event log entry in the main window
-#. message after Add URL was given a web page's address with "Add the page's files instead of the page" ticked, when no file was found (or the address wasn't a web page): the address is then added as a download as usual
-#, machine
-	No files were found on this page, or the address isn't a web page. The address itself is added instead.	Auf dieser Seite wurden keine Dateien gefunden, oder die Adresse ist keine Webseite. Stattdessen wird die Adresse selbst hinzugefügt.
 #. text in a dialog box
 #, machine
 	No folders yet	Noch keine Ordner
@@ -7509,6 +7525,11 @@
 #. the trailing ... means it is still going on: keep it
 #, machine
 	Reading the file list...	Dateiliste wird gelesen...
+#. text in a dialog box
+#. Add URL window: shown while the web page at the address is read for its files ("Add the page's files instead of the page" ticked)
+#. the trailing ... means it is still going on: keep it
+#, machine
+	Reading the page...	Seite wird gelesen...
 #. text in statswin.rs
 #. Statistics window: while the record is being read
 #. the trailing ... means it is still going on: keep it
@@ -8927,6 +8948,10 @@
 #. {queue} = a queue name such as "Main queue" (keep the braces as they are)
 #, machine
 	Starting the queue "{queue}" at its start time	Warteschlange „{queue}“ wird zur geplanten Zeit gestartet
+#. text in the download list (sizes, speeds, status); text in phonekit.rs
+#. a video download's status once its page is read, while the video tool chooses its streams and the first connection is made, before any byte comes
+#, machine
+	Starting the video's download…	Video-Download wird gestartet…
 #. text in helpers.rs
 #. the first start's video helpers: a helper's download has started, its size not known yet
 #. the trailing ... means it is still going on: keep it
@@ -10161,6 +10186,10 @@
 #. the phone's Help page: the user guide's contents (its first page)
 #, machine
 	The whole guide	Das ganze Handbuch
+#. text in a dialog box
+#. button: download every video of the playlist the pasted link names
+#, machine
+	The whole playlist	Die ganze Wiedergabeliste
 #. text in errors.rs
 #. why a file can't be taken out of a ZIP on its server (#1775): the ZIP was replaced on the server after its files were listed; Zip preview is the window that lists them
 #, machine
@@ -10408,6 +10437,10 @@
 #. Options → Export / Import settings: what was pasted or picked is something else than settings copied or exported from Mister Download Manager
 #, machine
 	This isn't Mister Download Manager settings. Copy them with Copy as text, or save them with Export to a file, in the other MDM.	Dies sind keine Einstellungen für Mister Download Manager. Kopieren Sie sie im anderen MDM mit „Als Text kopieren“ oder speichern Sie sie über „In Datei exportieren“.
+#. text in a dialog box
+#. asked when a pasted YouTube link names a video and the playlist it was opened from: download the one video or every video of the playlist
+#, machine
+	This link opens a video in a playlist. Download only this video, or every video of the playlist?	Dieser Link öffnet ein Video in einer Wiedergabeliste. Nur dieses Video herunterladen oder jedes Video der Wiedergabeliste?
 #. text in playlistdlg.rs
 #. in Download video, a playlist or channel that lists no video
 #, machine
@@ -10527,6 +10560,10 @@
 #. text in errors.rs
 #, machine
 	this version's helpers come with the app and are updated with it	Die Hilfsprogramme dieser Version sind in der App enthalten und werden mit ihr aktualisiert
+#. text in a dialog box
+#. button: download only the video the pasted link opens, not its playlist
+#, machine
+	This video	Dieses Video
 #. text in videophone.rs
 #. the phone's Download video page: why Subtitles can't be chosen: the video has none
 #, machine
@@ -11379,6 +11416,10 @@
 #. a field of a playlist's file name template: the video's id on its site
 #, machine
 	Video id	Video-ID
+#. text in a dialog box
+#. title of the question asked when a pasted YouTube link names a video and its playlist
+#, machine
+	Video in a playlist	Video in einer Wiedergabeliste
 #. text in the Download video window
 #, machine
 	Video lookups use yt-dlp (about 23 MB, checked against its signature).	Videosuchen verwenden yt-dlp (ca. 23 MB, anhand der Signatur überprüft).
@@ -13491,6 +13532,10 @@ extension	Starting...	Startet...
 #, machine
 extension	Subtitles	Untertitel
 #. text in the browser extension
+#. command in the menu of the download button over a video, shown when the video has subtitles: downloads only the video's subtitles (as .srt files), no video and no sound, without opening the app's window; also the short name of that download shown on the button afterwards
+#, machine
+extension	Subtitles only	Nur Untertitel
+#. text in the browser extension
 #. link at the foot of the toolbar button's popup to the creator's GitHub Sponsors page (MDM is free; this is an optional donation)
 #, machine
 extension	Support MDM	MDM unterstützen
@@ -14625,6 +14670,10 @@ menubar	&View	A&nsicht
 #. noun: title of the side pane beside the download list that shows the selected download's picture and details (#1368)
 #, machine
 pane	Preview	Vorschau
+#. text in the Add torrent window
+#. Torrent settings: tab title: settings about sharing/seeding (sharing finished torrents, where it stops, and the upload speed); a noun or heading, not the status "sharing now"
+#, machine
+tab	Sharing	Freigabe
 #. text in phonesel.rs
 #. the phone's text selection toolbar: take the selected text out to the clipboard
 #, machine

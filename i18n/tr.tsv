@@ -6965,8 +6965,7 @@
 	Options	Seçenekler
 #. text in a download's progress window
 #. tab title: what happens when the download finishes
-#, machine
-	Options on completion	Tamamlandığında seçenekler
+	Options on completion	Bitiş seçenekleri
 #. text in the Options window; text in phoneoptions.rs
 #. Options → Add an account: label before the field for an API key the user made at the service (Mega-Debrid: My Account → API Key; the other way to sign in)
 #, machine
@@ -13498,6 +13497,10 @@ extension	Starting...	Başlatılıyor...
 #. video overlay menu filter label for subtitle track selection
 #, machine
 extension	Subtitles	Altyazılar
+#. text in the browser extension
+#. command in the menu of the download button over a video, shown when the video has subtitles: downloads only the video's subtitles (as .srt files), no video and no sound, without opening the app's window; also the short name of that download shown on the button afterwards
+#, machine
+extension	Subtitles only	Yalnızca altyazılar
 #. text in the browser extension
 #. link at the foot of the toolbar button's popup to the creator's GitHub Sponsors page (MDM is free; this is an optional donation)
 #, machine

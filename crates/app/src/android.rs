@@ -12,6 +12,7 @@
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+pub mod handed;
 pub mod notices;
 
 /// What the window does, done without a window: while the activity is in the background
@@ -658,6 +659,14 @@ pub fn show_tab(name: &str) {
     *SHOW_TAB
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(name.to_owned());
+    #[cfg(target_os = "android")]
+    if let Some(ctx) = CONTEXT.get() {
+        ctx.request_repaint();
+    }
+}
+
+/// The app's screen drawn once more: something waits for it.
+pub fn wake() {
     #[cfg(target_os = "android")]
     if let Some(ctx) = CONTEXT.get() {
         ctx.request_repaint();
@@ -1527,7 +1536,12 @@ fn hand(cmd: mdm_ipc::Command) {
     // browser's download, a `.torrent`, the test extras): an address this edition doesn't
     // download from (edition.rs) is said and goes no further. The app's own entries (a typed
     // or pasted address, the clipboard, a video page, a download's start) ask edition.rs too.
-    if let Some(why) = cmd.url.as_deref().and_then(crate::edition::refused) {
+    // The page it comes from counts too.
+    if let Some(why) = [cmd.url.as_deref(), cmd.page_url.as_deref()]
+        .into_iter()
+        .flatten()
+        .find_map(crate::edition::refused)
+    {
         tracing::info!("an address this edition doesn't download from, not added");
         crate::dialogs::tell("Mister Download Manager", why);
         #[cfg(target_os = "android")]

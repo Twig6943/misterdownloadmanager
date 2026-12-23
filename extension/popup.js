@@ -168,6 +168,9 @@ async function show() {
   }
   $("problem").hidden = !problem;
   $("problem-text").textContent = problem;
+  const words = (problem && !s.connected && s.error) || "";
+  $("problem-said").hidden = !words;
+  $("problem-said").textContent = words;
   const fix = $("fix");
   fix.hidden = s.connected && s.why !== "update-app";
   fix.href = `${HELP}#${s.why || "not-installed"}`;
@@ -447,9 +450,10 @@ async function showMedia(tab, connected) {
   pill.hidden = !list.length;
   pill.textContent = list.length ? String(list.length) : "";
   // Why there's nothing to list, honestly: this copy leaves the site alone (Help says what's left
-  // to do), the player streams pieces no address names, or the page hasn't loaded any yet.
+  // to do), the player streams pieces no address names (said above a page's own short sounds,
+  // #3572), or the page hasn't loaded any yet.
   const none = $("media-none");
-  none.hidden = list.length > 0 && !kept;
+  none.hidden = list.length > 0 && !kept && !(r && r.streamed);
   none.textContent = t(kept ? "popup_media_store" : r && r.streamed ? "popup_media_streamed" : "popup_media_none");
   $("help").href = kept ? `${HELP}#store-youtube` : HELP;
   const ul = $("media-list");
